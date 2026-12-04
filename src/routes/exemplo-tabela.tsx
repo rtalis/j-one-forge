@@ -1,14 +1,17 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState, type MutableRefObject } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { Search, TriangleAlert } from "lucide-react";
+import { Filter, Search, TriangleAlert } from "lucide-react";
 import { APP_CONFIG } from "@/app.config";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PageHeader } from "@/components/page-header";
+import { BotaoBarra } from "@/components/barra-superior";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { TableSkeletonRows } from "@/components/loading-skeletons";
 import { FiltroColuna, FiltroExcel } from "@/components/filtros/filtro-excel";
-import { opcoesDe, passa, type Selecao } from "@/components/filtros/filtros";
+import { opcoesDe, passa, type Opcao, type Selecao } from "@/components/filtros/filtros";
+import { FiltrosAtivos, type FiltroAtivo } from "@/components/filtros/filtros-ativos";
 import { ApiError } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 import { downloadCsv, formatNumberBr } from "@/utils/export-csv";
@@ -73,9 +76,130 @@ const COLUNAS: Coluna[] = [
   },
 ];
 
-/** Filtros da barra (acima da tabela). Vazio = todos. */
+/** Filtros avançados (painel do botão "Filtros avançados" da faixa verde). Vazio = todos. */
 type Filtros = { mes: Selecao; loja: Selecao; categoria: Selecao; status: Selecao };
 const FILTROS_VAZIOS: Filtros = { mes: [], loja: [], categoria: [], status: [] };
+
+const OPCOES_MES: Opcao[] = MESES.map((m, i) => ({ valor: i + 1, rotulo: m }));
+
+/** Resumo de uma seleção para a chip: o item, ou "3 selecionadas". */
+const resumo = (sel: Selecao, opcoes: Opcao[], plural: string) =>
+  sel.length === 1
+    ? (opcoes.find((o) => o.valor === sel[0])?.rotulo ?? String(sel[0]))
+    : `${sel.length} ${plural}`;
+
+/** Um item por filtro fora do padrão: vira chip "Rótulo: valor ×" na tela. */
+function filtrosAtivos(f: Filtros): FiltroAtivo<Filtros>[] {
+  const itens: FiltroAtivo<Filtros>[] = [];
+  const lista = (sel: Selecao) => sel.map((v) => ({ valor: v, rotulo: String(v) }));
+  if (f.mes.length)
+    itens.push({
+      chave: "mes",
+      label: "Mês",
+      value: resumo(f.mes, OPCOES_MES, "meses"),
+      limpar: { mes: [] },
+    });
+  if (f.loja.length)
+    itens.push({
+      chave: "loja",
+      label: "Loja",
+      value: resumo(f.loja, lista(f.loja), "lojas"),
+      limpar: { loja: [] },
+    });
+  if (f.categoria.length)
+    itens.push({
+      chave: "categoria",
+      label: "Categoria",
+      value: resumo(f.categoria, lista(f.categoria), "categorias"),
+      limpar: { categoria: [] },
+    });
+  if (f.status.length)
+    itens.push({
+      chave: "status",
+      label: "Status",
+      value: resumo(f.status, lista(f.status), "status"),
+      limpar: { status: [] },
+    });
+  return itens;
+}
+
+/**
+ * Botão "Filtros avançados" da faixa verde (via PageHeader.barActions) e o painel dele.
+ * `abrirRef` deixa as chips e o link da tela abrirem o mesmo painel.
+ */
+function FiltrosAvancados({
+  dados,
+  filtros,
+  onChange,
+  abrirRef,
+}: {
+  dados: Item[];
+  filtros: Filtros;
+  onChange: (f: Filtros) => void;
+  abrirRef: MutableRefObject<(() => void) | undefined>;
+}) {
+  const [aberto, setAberto] = useState(false);
+  abrirRef.current = () => setAberto(true);
+  const set = (k: keyof Filtros) => (v: Selecao) => onChange({ ...filtros, [k]: v });
+  const ativos = filtrosAtivos(filtros).length;
+  return (
+    <Popover open={aberto} onOpenChange={setAberto}>
+      <PopoverTrigger asChild>
+        <BotaoBarra
+          title="Filtros avançados"
+          rotulo="Filtros"
+          ativo={aberto}
+          indicador={ativos > 0}
+        >
+          <Filter />
+        </BotaoBarra>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-[400px] max-w-[95vw] rounded-2xl p-4">
+        <div className="mb-3 flex items-center justify-between">
+          <h2 className="text-sm font-semibold">Filtros avançados</h2>
+          {ativos > 0 && (
+            <button
+              type="button"
+              onClick={() => onChange(FILTROS_VAZIOS)}
+              className="cursor-pointer text-xs text-muted-foreground hover:text-foreground hover:underline"
+            >
+              Limpar todos
+            </button>
+          )}
+        </div>
+        {/* Opções vêm dos próprios dados. */}
+        <div className="grid grid-cols-2 gap-3 [&_button]:w-full">
+          <FiltroExcel
+            rotulo="Mês"
+            opcoes={OPCOES_MES}
+            selecionados={filtros.mes}
+            onAplicar={set("mes")}
+          />
+          <FiltroExcel
+            rotulo="Loja"
+            todos="Todas"
+            opcoes={opcoesDe(dados, (r) => r.loja)}
+            selecionados={filtros.loja}
+            onAplicar={set("loja")}
+          />
+          <FiltroExcel
+            rotulo="Categoria"
+            todos="Todas"
+            opcoes={opcoesDe(dados, (r) => r.categoria)}
+            selecionados={filtros.categoria}
+            onAplicar={set("categoria")}
+          />
+          <FiltroExcel
+            rotulo="Status"
+            opcoes={opcoesDe(dados, (r) => r.status)}
+            selecionados={filtros.status}
+            onAplicar={set("status")}
+          />
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
 
 type Ordem = { i: number; d: 1 | -1 } | null;
 
@@ -86,6 +210,7 @@ function ExemploTabelaPage() {
   // Filtros do cabeçalho: índice da coluna → valores aceitos.
   const [filtrosCol, setFiltrosCol] = useState<Record<number, Selecao>>({});
   const [ordem, setOrdem] = useState<Ordem>(null);
+  const abrirFiltros = useRef<(() => void) | undefined>(undefined);
 
   // Se falhar, o toast de erro (com "Copiar") aparece sozinho com esta mensagem.
   const query = useQuery({
@@ -96,7 +221,7 @@ function ExemploTabelaPage() {
   });
   const dados = useMemo(() => query.data ?? [], [query.data]);
 
-  // 1) Barra de filtros + busca.
+  // 1) Filtros avançados + busca.
   const daBarra = useMemo(() => {
     const busca = q.trim().toLowerCase();
     return dados.filter(
@@ -109,7 +234,7 @@ function ExemploTabelaPage() {
     );
   }, [dados, filtros, q]);
 
-  // 2) Filtros do cabeçalho, sobre o resultado da barra.
+  // 2) Filtros do cabeçalho, sobre o resultado dos filtros avançados.
   const filtradas = useMemo(() => {
     const ativos = Object.entries(filtrosCol).filter(([, v]) => v.length);
     if (!ativos.length) return daBarra;
@@ -133,16 +258,7 @@ function ExemploTabelaPage() {
     });
   }, [filtradas, ordem]);
 
-  const set = (k: keyof Filtros) => (v: Selecao) => setFiltros((f) => ({ ...f, [k]: v }));
-  const algumFiltro =
-    Object.values(filtros).some((v) => v.length) ||
-    Object.values(filtrosCol).some((v) => v.length) ||
-    q.trim() !== "";
-  const limpar = () => {
-    setFiltros(FILTROS_VAZIOS);
-    setFiltrosCol({});
-    setQ("");
-  };
+  const ativos = useMemo(() => filtrosAtivos(filtros), [filtros]);
   const total = rows.reduce((s, r) => s + r.valor, 0);
 
   return (
@@ -152,6 +268,14 @@ function ExemploTabelaPage() {
       <PageHeader
         title="Exemplo de Tabela"
         subtitle="Filtros no padrão do Excel, ordenação, busca e exportação CSV"
+        barActions={
+          <FiltrosAvancados
+            dados={dados}
+            filtros={filtros}
+            onChange={setFiltros}
+            abrirRef={abrirFiltros}
+          />
+        }
         exportDisabled={rows.length === 0}
         onExport={() =>
           // Só as linhas filtradas, na ordem da tela.
@@ -183,53 +307,22 @@ function ExemploTabelaPage() {
         }
       />
       <main className="flex min-h-0 flex-1 flex-col gap-3 px-6 py-4">
-        {/* Barra de filtros (padrão indicadores): opções vêm dos próprios dados. */}
-        <div className="flex flex-wrap items-end gap-3 rounded-xl border bg-card px-4 py-3">
-          <FiltroExcel
-            rotulo="Mês"
-            opcoes={MESES.map((m, i) => ({ valor: i + 1, rotulo: m }))}
-            selecionados={filtros.mes}
-            onAplicar={set("mes")}
-          />
-          <FiltroExcel
-            rotulo="Loja"
-            todos="Todas"
-            opcoes={opcoesDe(dados, (r) => r.loja)}
-            selecionados={filtros.loja}
-            onAplicar={set("loja")}
-          />
-          <FiltroExcel
-            rotulo="Categoria"
-            todos="Todas"
-            opcoes={opcoesDe(dados, (r) => r.categoria)}
-            selecionados={filtros.categoria}
-            onAplicar={set("categoria")}
-          />
-          <FiltroExcel
-            rotulo="Status"
-            opcoes={opcoesDe(dados, (r) => r.status)}
-            selecionados={filtros.status}
-            onAplicar={set("status")}
-          />
-          <div className="flex min-w-0 flex-col gap-1">
-            <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-              Busca
-            </span>
-            <div className="relative w-56 max-w-full">
-              <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={q}
-                onChange={(e) => setQ(e.target.value)}
-                placeholder="Descrição..."
-                className="h-9 rounded-lg bg-card pl-8 text-[13px]"
-              />
-            </div>
+        {/* Busca e, na mesma linha, as chips dos filtros avançados ativos (ou o link que abre o painel). */}
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="relative w-64 max-w-full">
+            <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="Buscar descrição..."
+              className="h-8 rounded-lg bg-card pl-8 text-xs"
+            />
           </div>
-          {algumFiltro && (
-            <Button variant="outline" size="sm" className="h-9 cursor-pointer" onClick={limpar}>
-              Limpar filtros
-            </Button>
-          )}
+          <FiltrosAtivos
+            itens={ativos}
+            onAbrir={() => abrirFiltros.current?.()}
+            onRemover={(limpar) => setFiltros((f) => ({ ...f, ...limpar }))}
+          />
         </div>
 
         <div className="min-h-0 flex-1 overflow-auto rounded-xl border border-border/70 bg-card">
@@ -257,7 +350,7 @@ function ExemploTabelaPage() {
                       </span>
                       {c.filtro && (
                         <FiltroColuna
-                          // Opções a partir do que a barra já deixou passar.
+                          // Opções a partir do que os filtros avançados já deixaram passar.
                           opcoes={() => opcoesDe(daBarra, c.valor)}
                           selecionados={filtrosCol[i] ?? []}
                           onAplicar={(v) => setFiltrosCol((f) => ({ ...f, [i]: v }))}

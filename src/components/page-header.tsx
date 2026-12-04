@@ -1,5 +1,5 @@
 import { useEffect, type ReactNode } from "react";
-import { useTopo } from "@/lib/topo";
+import { useSettersTopo } from "@/lib/topo";
 
 /**
  * Cabeçalho padrão de cada tela. O título, o subtítulo e o botão Exportar vão
@@ -13,23 +13,27 @@ import { useTopo } from "@/lib/topo";
  *     actions={<Button>Novo pedido</Button>}
  *   />
  *
+ * `barActions` vai para a faixa verde, ao lado do Atualizar (ex.: o botão Filtros).
  * O Atualizar (↻) da faixa verde já recarrega as consultas da tela.
  */
 export function PageHeader({
   title,
   subtitle,
   actions,
+  barActions,
   onExport,
   exportDisabled = false,
 }: {
   title: string;
   subtitle?: string;
   actions?: ReactNode;
+  /** Controles da tela na faixa verde, antes do Atualizar (ex.: Filtros). */
+  barActions?: ReactNode;
   /** Exportação da tela (CSV, Excel...). Sem ela, o botão Exportar não aparece. */
   onExport?: () => void;
   exportDisabled?: boolean;
 }) {
-  const { setInfo, exportarRef } = useTopo();
+  const { setInfo, setAcoes, exportarRef } = useSettersTopo();
   const temExportar = !!onExport;
 
   // A função muda a cada render; fica na ref para a barra sempre chamar a atual.
@@ -44,13 +48,19 @@ export function PageHeader({
     });
   }, [setInfo, title, subtitle, temExportar, exportDisabled]);
 
+  // Os controles mudam a cada render (props novas): atualiza sempre. Só a faixa re-renderiza.
+  useEffect(() => {
+    setAcoes(barActions ?? null);
+  });
+
   // Saiu da tela: limpa a faixa (a próxima tela preenche de novo).
   useEffect(
     () => () => {
       setInfo(null);
+      setAcoes(null);
       exportarRef.current = undefined;
     },
-    [setInfo, exportarRef],
+    [setInfo, setAcoes, exportarRef],
   );
 
   if (!actions) return null;

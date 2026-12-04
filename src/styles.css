@@ -135,3 +135,15 @@
   );
 }
 
+/* Botão da faixa verde com o painel aberto (BotaoBarra `ativo`): dois pulsos ao abrir. */
+@keyframes barra-destaque {
+  0% {
+    box-shadow: 0 0 0 0 oklch(0.55 0.14 150 / 0.75);
+  }
+  100% {
+    box-shadow: 0 0 0 10px oklch(0.55 0.14 150 / 0);
+  }
+}
+.animate-barra-destaque {
+  animation: barra-destaque 0.7s ease-out 2;
+}
