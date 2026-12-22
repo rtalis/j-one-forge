@@ -312,7 +312,8 @@ export async function apiFetch(path: string, options: RequestInit = {}, tempoLim
 
   if (response.status === 401 && !isAuthRoute) {
     // Sessão tomada por outro aparelho: guarda o motivo antes de voltar ao login, que o explica.
-    void guardarMotivoSaida(response).finally(() => notifyUnauthorized());
+    await guardarMotivoSaida(response);
+    notifyUnauthorized();
   }
 
   return response;
