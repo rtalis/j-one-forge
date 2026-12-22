@@ -8,6 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { loginClient } from "@/lib/auth-api";
+import { SessaoEmUso, saiuPorOutroAparelho } from "@/lib/sessao-unica";
+import { SessaoEmUsoDialog } from "@/components/sessao-em-uso-dialog";
 import { useAuth } from "@/lib/auth";
 
 export function LoginScreen() {
@@ -17,21 +19,36 @@ export function LoginScreen() {
   const [mostrarSenha, setMostrarSenha] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Saiu porque o login entrou em outro aparelho: explica uma vez.
+  const [tomada, setTomada] = useState(saiuPorOutroAparelho);
+  // Login aberto em outro aparelho: o popup pergunta antes de desconectar a outra pessoa.
+  const [emUso, setEmUso] = useState<{ ultimoUso: string | null } | null>(null);
 
-  async function onSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  async function entrar(assumirSessao: boolean) {
     setLoading(true);
     setError(null);
+    setTomada(false);
     try {
-      const res = await loginClient({ username, password });
+      const res = await loginClient({ username, password, assumirSessao });
       signIn(res.token, username);
     } catch (err) {
+      if (err instanceof SessaoEmUso) {
+        setEmUso({ ultimoUso: err.ultimoUso });
+        return;
+      }
+      setEmUso(null);
       const msg = err instanceof Error ? err.message : "Não foi possível entrar";
       setError(msg);
       toastErro(msg, err);
     } finally {
       setLoading(false);
     }
+  }
+
+  function onSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setEmUso(null);
+    void entrar(false);
   }
 
   return (
@@ -125,6 +142,16 @@ export function LoginScreen() {
               </div>
             </div>
 
+            {tomada && !error && (
+              <p
+                role="status"
+                className="mt-4 rounded-lg border border-amber-300/40 bg-amber-400/15 px-3 py-3 text-xs text-amber-50"
+              >
+                Você foi desconectado porque este login entrou em outro aparelho. Cada login é de
+                uma pessoa só.
+              </p>
+            )}
+
             {error && (
               <div
                 role="alert"
@@ -154,6 +181,12 @@ export function LoginScreen() {
               {loading ? "Entrando..." : "Entrar"}
             </Button>
           </form>
+          <SessaoEmUsoDialog
+            emUso={emUso}
+            loading={loading}
+            onContinuar={() => void entrar(true)}
+            onCancelar={() => setEmUso(null)}
+          />
         </div>
       </div>
     </div>

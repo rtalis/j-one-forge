@@ -1,4 +1,5 @@
 import { notifyUnauthorized } from "./auth";
+import { guardarMotivoSaida, lancarSeSessaoEmUso } from "./sessao-unica";
 import { APP_CONFIG } from "@/app.config";
 import { apiRespondeu, avisarFailover } from "@/lib/aviso-failover";
 import {
@@ -306,8 +307,12 @@ export async function apiFetch(path: string, options: RequestInit = {}, tempoLim
     path.includes("/api/v1/auth/sso") ||
     path.includes("/api/v1/auth/exchange-token");
 
+  // Login aberto em outro aparelho: a tela de login pergunta se a pessoa quer continuar aqui.
+  if (path.includes("/api/v1/auth/login")) await lancarSeSessaoEmUso(response);
+
   if (response.status === 401 && !isAuthRoute) {
-    notifyUnauthorized();
+    // Sessão tomada por outro aparelho: guarda o motivo antes de voltar ao login, que o explica.
+    void guardarMotivoSaida(response).finally(() => notifyUnauthorized());
   }
 
   return response;

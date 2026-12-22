@@ -1,12 +1,24 @@
 import { APP_ID, apiPost } from "./api-client";
+import { comSessaoUnica } from "./sessao-unica";
 
 export { APP_ID };
 
-export const loginClient = async (data: { username: string; password: string }) => {
-  const json = await apiPost<{ token?: string; message?: string }>("/api/v1/auth/login", data);
-  if (!json.token) throw new Error("Resposta de login sem token");
-  return { token: json.token };
-};
+/** Um login, uma pessoa: lança SessaoEmUso se o login está aberto em outro aparelho; com `assumirSessao`, entra aqui e o outro
+ * aparelho é desconectado. */
+export const loginClient = (data: {
+  username: string;
+  password: string;
+  assumirSessao?: boolean;
+}) =>
+  comSessaoUnica(data.assumirSessao, async (sessao) => {
+    const json = await apiPost<{ token?: string; message?: string }>("/api/v1/auth/login", {
+      username: data.username,
+      password: data.password,
+      ...sessao,
+    });
+    if (!json.token) throw new Error("Resposta de login sem token");
+    return { token: json.token };
+  });
 
 export interface PortalAuthPayload {
   portalToken?: string;
